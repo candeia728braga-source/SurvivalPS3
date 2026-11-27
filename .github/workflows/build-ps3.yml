@@ -3,49 +3,49 @@ name: SurvivalPS3 PS3 Build
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/build-ps3.yml"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: ps3dev/ps3dev:latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Locate and extract project ZIP
+      - name: Install dependencies
         run: |
-          set -eux
-          ZIP=$(find . -maxdepth 2 -name "SurvivalPS3_milestone25.zip" | head -n 1)
-          test -n "$ZIP"
-          mkdir -p build-src
-          unzip -o "$ZIP" -d build-src
-          find build-src -name Makefile -print
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl tar unzip
 
-      - name: Build PS3 project
+      - name: Install PS3 toolchain
         run: |
-          set -eux
-          DIR=$(find build-src -name Makefile -printf '%h\n' | head -n 1)
-          test -n "$DIR"
+          curl -L https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz -o ps3dev.tar.gz
+          mkdir -p "$HOME/ps3dev"
+          tar -xzf ps3dev.tar.gz -C "$HOME/ps3dev"
+          echo "PS3DEV=$HOME/ps3dev" >> "$GITHUB_ENV"
+          echo "PSL1GHT=$HOME/ps3dev" >> "$GITHUB_ENV"
+          echo "$HOME/ps3dev/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ps3dev/ppu/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ps3dev/spu/bin" >> "$GITHUB_PATH"
+          find "$HOME/ps3dev" -name ppu-gcc -type f
+
+      - name: Extract game
+        run: |
+          unzip -o SurvivalPS3_milestone25.zip -d game
+          find game -name Makefile
+
+      - name: Build
+        run: |
+          DIR=$(find game -name Makefile -printf '%h\n' | head -n 1)
           cd "$DIR"
-          make 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          make
 
-      - name: Collect artifacts
-        if: always()
-        run: |
-          mkdir -p output
-          find . -type f \( -name "*.elf" -o -name "*.pkg" \) -exec cp {} output/ \; || true
-          cp build.log output/ 2>/dev/null || true
-
-      - name: Upload build results
+      - name: Upload output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SurvivalPS3-build-results
-          path: output/
-          if-no-files-found: warn
-          
+          name: SurvivalPS3-build
+          path: |
+            game/**/*.elf
+            game/**/*.pkg
+            

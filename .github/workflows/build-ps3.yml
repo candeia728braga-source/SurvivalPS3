@@ -1,0 +1,51 @@
+
+name: SurvivalPS3 PS3 Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-ps3.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ps3dev/ps3dev:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate and extract project ZIP
+        run: |
+          set -eux
+          ZIP=$(find . -maxdepth 2 -name "SurvivalPS3_milestone25.zip" | head -n 1)
+          test -n "$ZIP"
+          mkdir -p build-src
+          unzip -o "$ZIP" -d build-src
+          find build-src -name Makefile -print
+
+      - name: Build PS3 project
+        run: |
+          set -eux
+          DIR=$(find build-src -name Makefile -printf '%h\n' | head -n 1)
+          test -n "$DIR"
+          cd "$DIR"
+          make 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p output
+          find . -type f \( -name "*.elf" -o -name "*.pkg" \) -exec cp {} output/ \; || true
+          cp build.log output/ 2>/dev/null || true
+
+      - name: Upload build results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SurvivalPS3-build-results
+          path: output/
+          if-no-files-found: warn
+          

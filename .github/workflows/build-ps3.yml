@@ -2,55 +2,49 @@ name: SurvivalPS3 PS3 Build
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'SurvivalPS3_milestone11.zip'
+      - '.github/workflows/build-ps3.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    container:
+      image: ghcr.io/02900/ps3-toolchain:latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Confirm toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl unzip tar
-
-      - name: Install PS3 toolchain
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/ps3dev"
-          curl -fL https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz -o ps3dev.tar.gz
-          tar -xzf ps3dev.tar.gz -C "$GITHUB_WORKSPACE"
-
-          echo "PS3DEV=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
-          echo "PSL1GHT=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
-
-          echo "$GITHUB_WORKSPACE/ps3dev/bin" >> "$GITHUB_PATH"
-          echo "$GITHUB_WORKSPACE/ps3dev/ppu/bin" >> "$GITHUB_PATH"
-          echo "$GITHUB_WORKSPACE/ps3dev/spu/bin" >> "$GITHUB_PATH"
-
-      - name: Verify compiler
-        run: |
-          find "$GITHUB_WORKSPACE/ps3dev" -name ppu-gcc
+          set -eu
+          command -v ppu-gcc
           ppu-gcc --version
 
-      - name: Extract game
+      - name: Extract source archive
         run: |
-          unzip -o SurvivalPS3_milestone25.zip -d game
-          find game -name Makefile
+          set -eu
+          test -f SurvivalPS3_milestone11.zip
+          mkdir -p source
+          unzip -q SurvivalPS3_milestone11.zip -d source
+          find source -name Makefile -print
 
       - name: Build
         run: |
-          DIR=$(find game -name Makefile -printf '%h\n' | head -n 1)
-          cd "$DIR"
+          set -eu
+          makefile=$(find source -name Makefile -print -quit)
+          test -n "$makefile"
+          cd "$(dirname "$makefile")"
           make
 
-      - name: Upload output
+      - name: Upload outputs and build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: SurvivalPS3-build
           path: |
-            game/**/*.elf
-            game/**/*.pkg
+            source/**/*.elf
+            source/**/*.self
+            source/**/*.pkg
           if-no-files-found: warn

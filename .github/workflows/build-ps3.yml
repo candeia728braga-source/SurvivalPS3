@@ -1,11 +1,9 @@
 name: SurvivalPS3 PS3 Build
 
 on:
-  push:
-    paths:
-      - 'SurvivalPS3_milestone11.zip'
-      - '.github/workflows/build-ps3.yml'
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 jobs:
   build:
@@ -17,35 +15,70 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Confirm toolchain
+      - name: Confirm PS3 toolchain
+        shell: bash
         run: |
-          set -eu
+          set -euxo pipefail
           command -v ppu-gcc
-          ppu-gcc --version
+          command -v ppu-g++
+          test -n "${PSL1GHT:-}"
+          test -f "$PSL1GHT/ppu_rules"
+          ppu-gcc --version | head -n 1
 
-      - name: Extract source archive
+      - name: Find source archive
+        id: archive
+        shell: bash
         run: |
-          set -eu
-          test -f SurvivalPS3_milestone11.zip
+          set -euxo pipefail
+          ZIP="SurvivalPS3_milestone11.zip"
+          if [ ! -f "$ZIP" ]; then
+            ZIP="$(find . -maxdepth 2 -type f -name 'SurvivalPS3*.zip' -print -quit || true)"
+          fi
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            echo 'ERROR: no SurvivalPS3 source ZIP found in repository.'
+            echo 'Upload a source ZIP to the repository root, preferably named SurvivalPS3_milestone11.zip.'
+            ls -la
+            exit 1
+          fi
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "Using archive: $ZIP"
+
+      - name: Extract and locate Makefile
+        id: source
+        shell: bash
+        run: |
+          set -euxo pipefail
+          rm -rf source
           mkdir -p source
-          python3 -m zipfile -e SurvivalPS3_milestone11.zip source
-          find source -name Makefile -print
+          python3 -m zipfile -e "${{ steps.archive.outputs.zip }}" source
+          MAKEFILE_PATH="$(find source -type f -name Makefile -print -quit)"
+          if [ -z "$MAKEFILE_PATH" ]; then
+            echo 'ERROR: extracted ZIP contains no Makefile.'
+            find source -maxdepth 4 -type f -print
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$MAKEFILE_PATH")"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Located project: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
-      - name: Build
+      - name: Build ELF
+        shell: bash
         run: |
-          set -eu
-          makefile=$(find source -name Makefile -print -quit)
-          test -n "$makefile"
-          cd "$(dirname "$makefile")"
-          make
+          set -euxo pipefail
+          cd "${{ steps.source.outputs.project_dir }}"
+          make clean || true
+          make V=1
+          test -f SurvivalPS3.elf
 
-      - name: Upload outputs and build logs
+      - name: Upload build outputs and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SurvivalPS3-build
-          path: |
-            source/**/*.elf
-            source/**/*.self
-            source/**/*.pkg
+          name: SurvivalPS3-build-results
           if-no-files-found: warn
+          path: |
+            source/**/SurvivalPS3.elf
+            source/**/SurvivalPS3.self
+            source/**/build/**
+            

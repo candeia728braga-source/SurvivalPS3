@@ -1,80 +1,52 @@
-name: SurvivalPS3 PS3 Build
+name: SurvivalPS3 Build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main]
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/02900/ps3-toolchain:latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Confirm PS3 toolchain
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake bison flex gcc g++ \
+            make texinfo libncurses5-dev python3 python3-is-python3 \
+            subversion wget zlib1g-dev libtool libtool-bin bzip2 \
+            libgmp-dev pkg-config libssl-dev clang git
+
+      - name: Build PS3DEV environment
+        run: |
+          git clone --depth 1 https://github.com/ps3dev/ps3dev.git ps3dev-src
+          cd ps3dev-src
+          chmod +x build-all.sh
+          sudo ./build-all.sh
+
+      - name: Compile SurvivalPS3
         shell: bash
         run: |
-          set -e
-          command -v ppu-gcc
-          command -v ppu-g++
-          test -n "${PSL1GHT:-}"
-          test -f "$PSL1GHT/ppu_rules"
-          ppu-gcc --version
+          export PS3DEV=/usr/local/ps3dev
+          export PSL1GHT=$PS3DEV
+          export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
+          cd SurvivalPS3
+          make
 
-      - name: Find source archive
-        id: archive
-        shell: bash
-        run: |
-          set -e
-          ZIP="$(find . -type f -name 'SurvivalPS3*.zip' -print -quit)"
-          test -n "$ZIP"
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-          echo "Archive: $ZIP"
-
-      - name: Extract source
-        shell: bash
-        run: |
-          set -e
-          rm -rf source
-          mkdir source
-          python3 -m zipfile -e "${{ steps.archive.outputs.zip }}" source
-          find source -type f -print
-
-      - name: Locate and validate Makefile
-        id: project
-        shell: bash
-        run: |
-          set -e
-          MF="$(find source -type f -name Makefile -print -quit)"
-          test -n "$MF"
-          DIR="$(dirname "$MF")"
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          cd "$DIR"
-          echo "=== Makefile ==="
-          cat Makefile
-          echo "=== Directory ==="
-          ls -la
-
-      - name: Build ELF
-        shell: bash
-        run: |
-          set -eux
-          cd "${{ steps.project.outputs.dir }}"
-          make -f Makefile
-          find . -type f \( -name '*.elf' -o -name '*.self' -o -name '*.pkg' \) -print
-          test -f SurvivalPS3.elf
-
-      - name: Upload build outputs and logs
+      - name: Upload build output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SurvivalPS3-build-results
-          if-no-files-found: warn
+          name: SurvivalPS3-build
           path: |
-            source/**/*.elf
-            source/**/*.self
-            source/**/*.pkg
+            SurvivalPS3/**/*.elf
+            SurvivalPS3/**/*.self
+            SurvivalPS3/**/*.pkg
+            ps3dev-src
+          if-no-files-found: warn
+          retention-days: 7

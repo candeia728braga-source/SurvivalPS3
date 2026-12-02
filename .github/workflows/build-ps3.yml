@@ -14,12 +14,12 @@ jobs:
         run: |
           set -euxo pipefail
           docker --version
-          docker pull ps3dev/ps3dev:latest
-          docker run --rm ps3dev/ps3dev:latest bash -lc 'set -eux; echo PS3DEV=$PS3DEV; echo PSL1GHT=$PSL1GHT; command -v ppu-gcc; command -v ppu-g++; test -f "$PSL1GHT/ppu_rules";'
+          docker pull ghcr.io/02900/ps3-toolchain:latest
+          docker run --rm ghcr.io/02900/ps3-toolchain:latest bash -lc 'set -eux; echo PS3DEV=$PS3DEV; echo PSL1GHT=$PSL1GHT; command -v ppu-gcc; command -v ppu-g++; test -f "$PSL1GHT/ppu_rules";'
       - name: Build and preserve failure status
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/work" -w /work ps3dev/ps3dev:latest bash -lc 'set -eux; make clean || true; make' 2>&1 | tee ps3-build.log
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/02900/ps3-toolchain:latest bash -lc 'set -eux; make clean || true; make' 2>&1 | tee ps3-build.log
       - name: Upload ELF, build output and log
         if: always()
         uses: actions/upload-artifact@v4
